@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier Typo</title>
+<meta name="claude:search" content="Créateur de typographie en ligne. On écrit un texte, on règle la forme des lettres avec des curseurs en temps réel, puis on exporte en SVG vectoriel pour Adobe Illustrator ou en police OTF. Éditeur de police paramétrique, générateur de fonte.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f2f2f2; --frame:#fff; --panel:#f0f0f0; --card:#efefef; --text:#151515; --soft:#6b6b6b; --rule:#dcdcdc; --blue:#5366ff; --glyph:#000; --pill:#f1f1f1; --hi:#fff; --lo:#00000026; color-scheme: light; }
+  :root[data-theme="dark"] { --bg:#0b0b0c; --frame:#141416; --panel:#1d1d20; --card:#232327; --text:#ededed; --soft:#9a9aa0; --rule:#303035; --blue:#7382ff; --pill:#242428; --hi:#ffffff0d; --lo:#0009; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font:13px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; padding:12px; }
+  button, select, input, textarea, .file { font:inherit; color:inherit; }
+  button, select, .file { cursor:pointer; border:0; background:var(--pill); border-radius:999px; padding:8px 14px; }
+  button:hover, .file:hover { filter:brightness(.96); }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  svg { display:block; }
+  #app { height:100%; display:flex; gap:10px; background:var(--frame); border-radius:14px; box-shadow:0 2px 14px var(--lo); padding:10px; min-height:0; }
+  #rail { display:flex; flex-direction:column; gap:8px; }
+  #rail button { width:56px; height:56px; padding:0; border-radius:14px; display:grid; place-items:center; }
+  #rail button[aria-pressed="true"] { background:var(--blue); color:#fff; }
+  #rail svg, .cardhead svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.400; stroke-linecap:round; stroke-linejoin:round; }
+  #panel { width:304px; flex:none; background:var(--panel); border-radius:16px; display:flex; flex-direction:column; min-height:0; }
+  #ptitle { margin:0; padding:14px; text-align:center; font-size:14px; font-weight:400; }
+  .pbody { overflow-y:auto; padding:2px 11px 14px; flex:1; }
+  .card { background:var(--card); border-radius:24px; box-shadow:-4px -4px 10px var(--hi), 4px 5px 10px var(--lo); margin-bottom:12px; }
+  .card:has(.cardbody:not([hidden])) { border-radius:18px; }
+  .cardhead { width:100%; display:flex; align-items:center; gap:12px; background:transparent; padding:11px 16px; text-align:left; font-size:13.500px; }
+  .cardbody { padding:4px 16px 12px; }
+  .manualnote { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:0 0 10px; color:var(--blue); font-size:11.500px; }
+  .manualnote button { background:var(--frame); color:var(--text); padding:5px 11px; font-size:11.500px; }
+  .ctl { margin:0 0 9px; }
+  .ctl.range, .ctl.style { display:grid; grid-template-columns:1fr auto; column-gap:8px; }
+  .ctl output { font-variant-numeric:tabular-nums; color:var(--soft); }
+  .ctl.manual output { color:var(--blue); }
+  .ctl input[type=range] { grid-column:1 / -1; width:100%; accent-color:var(--blue); margin:3px 0; }
+  .ends { grid-column:1 / -1; display:flex; justify-content:space-between; font-size:11px; color:var(--soft); }
+  .ends i { font-style:normal; }
+  .ctl.select { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .ctl.select select, .field select { background:var(--frame); padding:6px 10px; }
+  #pad { width:100%; aspect-ratio:280/210; background:#1d1d1d; border-radius:12px; touch-action:none; cursor:crosshair; }
+  #pad ellipse { fill:#fff; pointer-events:none; }
+  #pad .h-axis { fill:#cfcfcf; cursor:grab; } #pad .h-width { fill:var(--blue); cursor:grab; }
+  .hint { color:var(--soft); font-size:11.500px; margin:6px 0 0; }
+  .stack { display:flex; flex-direction:column; gap:9px; }
+  .stack .primary { background:var(--blue); color:#fff; }
+  .stack button, .stack .file { text-align:center; padding:10px 14px; }
+  .field { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  #family { background:var(--frame); border:0; border-radius:999px; padding:8px 14px; min-width:0; }
+  .file input { position:absolute; opacity:0; width:1px; height:1px; }
+  .file:focus-within { outline:2px solid var(--blue); }
+  #p-glyph.empty > .detail { display:none; }
+  #p-glyph:not(.empty) > .none { display:none; }
+  #insp-title { font-size:34px; white-space:pre; display:block; margin:4px 0 10px; }
+  #all[aria-pressed="true"] { background:var(--blue); color:#fff; }
+  #work { flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; position:relative; }
+  #stage { flex:1; min-height:0; overflow:auto; }
+  #stage svg { fill:var(--glyph); margin:0 auto; }
+  .gl rect:first-child { fill:transparent; cursor:pointer; }
+  .gl:hover rect:first-child { fill:color-mix(in srgb, var(--blue) 7%, transparent); }
+  .gl.sel rect:first-child { fill:color-mix(in srgb, var(--blue) 15%, transparent); }
+  .ink { pointer-events:none; }
+  .ink.faded { opacity:.16; }
+  .ink.outline { fill:none; stroke:var(--glyph); stroke-width:1px; vector-effect:non-scaling-stroke; }
+  .over { pointer-events:none; }
+  .offset { fill:none; stroke:#e0572a; stroke-width:1px; vector-effect:non-scaling-stroke; }
+  .skel { fill:none; stroke:var(--blue); stroke-width:1.500px; vector-effect:non-scaling-stroke; }
+  .guide { stroke:var(--blue); stroke-width:1px; opacity:.22; vector-effect:non-scaling-stroke; }
+  .guide.base { opacity:.6; }
+  .guide.v { stroke-dasharray:3 3; opacity:.35; }
+  .glabel { fill:var(--blue); opacity:.75; }
+  .handle { stroke:var(--blue); stroke-width:1px; vector-effect:non-scaling-stroke; }
+  .hpt { fill:var(--blue); } .pt { fill:var(--frame); stroke:var(--blue); stroke-width:1px; vector-effect:non-scaling-stroke; }
+  .missing { fill:none; stroke:var(--soft); stroke-width:1px; vector-effect:non-scaling-stroke; }
+  #swatch { position:absolute; top:6px; right:10px; width:40px; height:40px; }
+  #dot { display:block; width:100%; height:100%; border-radius:50%; border:2px solid var(--frame); box-shadow:0 0 0 1px var(--rule); }
+  #ink { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+  #swatch:focus-within { outline:2px solid var(--blue); border-radius:50%; }
+  #bar .pill { padding:7px 10px; font-size:12px; }
+  #bar { display:flex; gap:5px; flex-wrap:wrap; align-items:flex-end; padding-top:8px; }
+  #text { width:140px; max-width:100%; resize:none; text-align:center; border:0; background:var(--pill); border-radius:18px; padding:8px 14px; }
+  .spacer { flex:1; }
+  .pill[aria-pressed="true"] { background:var(--text); color:var(--frame); }
+  #sizeval { background:transparent; color:var(--soft); font-size:13px; padding:7px 4px; font-variant-numeric:tabular-nums; }
+  #bar .round { width:32px; height:32px; padding:0; font-size:18px; }
+  #toast { position:fixed; left:50%; top:24px; transform:translateX(-50%); background:var(--text); color:var(--frame); padding:9px 16px; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .2s; max-width:90vw; }
+  #toast.on { opacity:1; }
+  #copybox { position:fixed; inset:10%; background:var(--panel); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; box-shadow:0 20px 60px var(--lo); }
+  #copyarea { flex:1; background:var(--frame); }
+  .warn { padding:20px; }
+  @media (max-width: 800px) {
+    html, body { height:auto; }
+    body { padding:6px; }
+    #app { flex-direction:column; height:auto; }
+    #work { order:-1; }
+    #stage { height:52vh; flex:none; }
+    #rail { flex-direction:row; justify-content:space-between; }
+    #rail button { width:48px; height:48px; }
+    #panel { width:100%; }
+    .pbody { overflow:visible; }
+  }
+  #version { position:fixed; top:30px; left:auto; right:92px; z-index:5; background:var(--frame); color:var(--text); padding:7px 13px; font-size:12px; }
+  #changelog { border:0; border-radius:18px; padding:22px 24px; width:min(460px, calc(100vw - 40px)); max-height:80vh; background:var(--frame); color:var(--text); box-shadow:0 18px 60px rgba(0,0,0,.25); }
+  #changelog::backdrop { background:rgba(0,0,0,.35); }
+  #changelog h2 { margin:0 0 4px; font-size:17px; }
+  #changelog h3 { margin:16px 0 6px; font-size:13px; }
+  #changelog ul { margin:0; padding-left:18px; font-size:12.5px; line-height:1.55; }
+  #changelog form { margin-top:18px; text-align:right; }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Outils"><button type="button" data-panel="export" aria-pressed="false" title="Exporter" aria-label="Exporter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9M6 21h12"/></svg></button><button type="button" data-panel="type" aria-pressed="true" title="Type Design" aria-label="Type Design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12M12 6v13"/></svg></button><button type="button" data-panel="glyph" aria-pressed="false" title="Glyphe" aria-label="Glyphe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c0-9 4-13 11-13M16 4h4M4 4l4 4M8 4L4 8M5 20h4"/></svg></button><button type="button" data-panel="spacing" aria-pressed="false" title="Espacement" aria-label="Espacement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M20 4v16M8 12h8M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg></button><button type="button" data-panel="signs" aria-pressed="false" title="Casse et signes" aria-label="Casse et signes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.6 3.4L17 8l-2.5 2.4.6 3.6-3.1-1.8L8.900 14l.6-3.6L7 8l3.400-.6zM6 16v5M3.5 18.500h5M18 16v5M15.5 18.500h5"/></svg></button><button type="button" data-panel="project" aria-pressed="false" title="Projet" aria-label="Projet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6l2 2h8v11H4z"/></svg></button></nav>
+  <aside id="panel">
+    <h1 id="ptitle">Type Design</h1>
+    <div class="pbody" id="p-type"></div>
+    <div class="pbody" id="p-spacing" hidden></div>
+    <div class="pbody" id="p-signs" hidden></div>
+    <div class="pbody empty" id="p-glyph" hidden>
+      <div class="stack"><button type="button" id="all" aria-pressed="false">Voir tous les glyphes</button></div>
+      <p class="hint none">Cliquez sur une lettre du canevas pour ajuster ses approches, sa largeur, sa position et son crénage.</p>
+      <div class="detail"><span id="insp-title"></span><div id="tweaks"></div><div class="stack"><button type="button" id="tw-reset">Annuler les retouches</button></div></div>
+    </div>
+    <div class="pbody" id="p-export" hidden>
+      <div class="stack">
+        <label class="field">Nom de la police <input id="family" type="text"></label>
+        <button type="button" class="primary" id="ex-svg">Texte SVG (Illustrator)</button>
+        <button type="button" id="ex-copy">Copier le SVG</button>
+        <button type="button" id="ex-sheet">Planche SVG de tous les glyphes</button>
+        <button type="button" id="ex-otf">Police OTF</button>
+        <label class="field">Unités par cadratin <select id="upm"><option value="1000">1 000</option><option value="2048">2 048</option></select></label>
+      </div>
+    </div>
+    <div class="pbody" id="p-project" hidden>
+      <div class="stack">
+        <button type="button" id="pj-save">Enregistrer le projet</button>
+        <label class="file">Ouvrir un projet<input type="file" id="pj-open" accept=".json,application/json"></label>
+        <button type="button" id="reset">Réinitialiser les réglages</button>
+      </div>
+    </div>
+  </aside>
+  <main id="work">
+    <label id="swatch" title="Couleur d’aperçu"><span id="dot"></span><input type="color" id="ink" aria-label="Couleur d’aperçu"></label>
+    <div id="stage"></div>
+    <div id="bar">
+      <textarea id="text" rows="1" spellcheck="false" aria-label="Votre texte" placeholder="Écrivez ici"></textarea>
+      <button type="button" class="pill" id="random">Mot au hasard</button>
+      <span class="spacer"></span>
+      <button type="button" class="pill" data-show="offset">Décalages</button>
+      <button type="button" class="pill" id="mode">Mode sombre</button>
+      <button type="button" class="pill" data-show="horizontals">Horizontales</button><button type="button" class="pill" data-show="verticals">Verticales</button><button type="button" class="pill" data-show="nodes">Points</button><button type="button" class="pill" data-show="outline">Contour</button><button type="button" class="pill" data-show="skeleton">Squelette</button>
+      <button type="button" id="sizeval" title="Ajuster la taille automatiquement"></button>
+      <button type="button" class="pill round" id="minus" aria-label="Réduire la taille">−</button>
+      <button type="button" class="pill round" id="plus" aria-label="Agrandir la taille">+</button>
+    </div>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<div id="copybox" hidden>
+  <div>La copie automatique est bloquée ici. Le code est sélectionné : copiez-le, puis collez-le dans Illustrator.</div>
+  <textarea id="copyarea" readonly></textarea>
+  <button type="button" id="copyclose">Fermer</button>
+</div>
+<button type="button" id="version" onclick="document.getElementById('changelog').showModal()">v1.0 · Nouveautés</button>
+<dialog id="changelog">
+  <h2>Atelier Typo, version 1.0</h2>
+  <h3>v1.0.0 (29 décembre 2026)</h3>
+  <ul>
+    <li>Première version publiée.</li>
+    <li>Saisie de texte et dessin vectoriel des lettres en temps réel.</li>
+    <li>Curseurs de style : serif, rond, anguleux, géométrique, organique, chasse fixe, etc.</li>
+    <li>Plume elliptique : angle, longueur et épaisseur, à la poignée ou au curseur.</li>
+    <li>Réglages de métriques, courbes, compensation optique, terminaisons, apex et espacement.</li>
+    <li>Export SVG (compatible Illustrator) et OTF, enregistrement de projet.</li>
+  </ul>
+  <form method="dialog"><button>Fermer</button></form>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/paper@0.12.18/dist/paper-core.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+<script src="engine.js"></script>
+<script src="glyphs.js"></script>
+<script src="font.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
