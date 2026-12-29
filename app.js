@@ -16,7 +16,7 @@
 
   /* ---- état : curseurs de style, réglages manuels, retouches ---- */
   const STORE = 'atelier-typo-v2';
-  const fresh = () => ({ s: {}, o: {}, p: null, text: 'Graphical', tweaks: {}, kerns: {}, size: 0, ink: '', dark: false,
+  const fresh = () => ({ s: {}, o: {}, p: null, fam: window.Family.fresh(), text: 'Graphical', tweaks: {}, kerns: {}, size: 0, ink: '', dark: false,
     show: { offset: false, horizontals: true, verticals: false, nodes: false, outline: false, skeleton: false } });
   let state = fresh();
   const rebuildParams = () => { state.p = compose(state.s, state.o); };
@@ -30,6 +30,7 @@
     for (const k in n.show) if (data.show && typeof data.show[k] === 'boolean') n.show[k] = data.show[k];
     for (const [ch, t] of Object.entries(data.tweaks || {})) { const w = emptyTweak(); for (const k in w) if (isFinite(t[k])) w[k] = +t[k]; n.tweaks[ch] = w; }
     for (const [pr, v] of Object.entries(data.kerns || {})) if (isFinite(v)) n.kerns[pr] = +v;
+    n.fam = window.Family.load(data.fam);
     state = n;
     return true;
   }
@@ -97,6 +98,88 @@
   const lineWidthOf = l => l.length ? Math.max(...l.map(i => i.x + i.adv)) : 0;
   const lineStep = () => (state.p.asc + state.p.desc) * state.p.leading + 40;
 
+  /* ---- famille ---- */
+  let famCache = new Map();
+  /* calcule quelque chose avec les réglages d'un autre style, sans toucher au dessin courant */
+  function withStyle(st, fn) {
+    const keep = [state.p, cache];
+    const q = window.Family.params(keep[0], state.fam, st.w, st.italic);
+    const key = st.w + (st.italic ? 'i' : '') + ':' + q.stem;
+    if (!famCache.has(key)) famCache.set(key, new Map());
+    state.p = q; cache = famCache.get(key);
+    try { return fn(); } finally { [state.p, cache] = keep; }
+  }
+  /* aperçu de la famille : une ligne par style retenu */
+  function drawFamily() {
+    const stage = $('stage'), cw = Math.max(200, stage.clientWidth), chh = Math.max(200, stage.clientHeight);
+    const text = state.text.split('\n')[0] || 'Graphical';
+    const rows = window.Family.styles(state.fam, state.p.ital).map(st => withStyle(st, () => {
+      const line = layout(text, 0)[0];
+      return { st, line, w: lineWidthOf(line) };
+    }));
+    const p = state.p, step = p.asc + p.desc + 90, label = 130;
+    const widest = Math.max(1, ...rows.map(r => r.w));
+    const auto = Math.max(24, Math.min(150, Math.floor(Math.min((cw - label - 60) / widest, (chh - 30) / (step * rows.length)) * 1000)));
+    shownSize = state.size || auto;
+    $('sizeval').textContent = shownSize + ' pt';
+    const unit = shownSize / 1000, W = Math.max(cw / unit, widest + (label + 60) / unit), H = Math.max(chh / unit, step * rows.length + 40);
+    const x0 = Math.max(label / unit, (W - widest) / 2), y0 = (H - step * rows.length) / 2 + p.asc + 45;
+    let body = '';
+    rows.forEach(({ st, line }, i) => {
+      const base = y0 + i * step;
+      body += `<text class="glabel" x="${8 / unit}" y="${base}" font-size="${11 / unit}">${st.name}${st.italic ? ' Italic' : ''}</text>`;
+      for (const it of line) if (!it.space && it.g) body += `<path class="ink" d="${pathData(it.g.contours, x0 + it.x, base - it.dy)}"/>`;
+    });
+    stage.innerHTML = `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${Math.floor(W * unit)}" height="${Math.floor(H * unit)}" role="img" aria-label="Aperçu de la famille">${body}</svg>`;
+  }
+  function buildFamilyPanel() {
+    const { WEIGHTS } = window.Family, box = $('fam-rows');
+    for (const [w, name] of WEIGHTS) {
+      const row = document.createElement('div'); row.className = 'famrow'; row.dataset.w = w;
+      row.innerHTML = `<label><input type="checkbox" id="fam-on-${w}"${w === 400 ? ' disabled' : ''}> ${name} <i>${w}</i></label><output></output>` +
+        (w === 400 ? '<p class="hint">Votre dessin actuel</p>' : `<input type="range" id="fam-stem-${w}" min="8" max="230" step="1" aria-label="Fût ${name}" title="Double-clic : graisse automatique">`);
+      row.querySelector('input[type=checkbox]').addEventListener('change', e => { state.fam.on[w] = e.target.checked; refresh(false); });
+      const range = row.querySelector('input[type=range]');
+      if (range) {
+        range.addEventListener('input', () => { state.fam.stem[w] = +range.value; refresh(false); });
+        range.addEventListener('dblclick', () => { delete state.fam.stem[w]; refresh(false); });
+      }
+      box.appendChild(row);
+    }
+    $('fam-italics').addEventListener('change', e => { state.fam.italics = e.target.checked; refresh(false); });
+    $('fam-export').addEventListener('click', exportFamily);
+  }
+  function syncFamily() {
+    for (const row of $('fam-rows').children) {
+      const w = +row.dataset.w, stem = window.Family.stemOf(state.p, state.fam, w);
+      row.querySelector('input[type=checkbox]').checked = state.fam.on[w];
+      row.querySelector('output').textContent = 'fût ' + Math.round(stem);
+      const range = row.querySelector('input[type=range]');
+      if (range) range.value = stem;
+      row.classList.toggle('manual', w in state.fam.stem);
+    }
+    $('fam-italics').checked = state.fam.italics;
+    const n = window.Family.styles(state.fam, state.p.ital).length;
+    $('fam-export').textContent = `Exporter la famille (${n} OTF, ZIP)`;
+  }
+  let exporting = false;
+  async function exportFamily() {
+    if (exporting) return;
+    if (!window.opentype) return toast('La bibliothèque OTF n’a pas été chargée. Rechargez la page.');
+    exporting = true;
+    try {
+      const list = window.Family.styles(state.fam, state.p.ital), files = [], name = slug();
+      for (const [i, st] of list.entries()) {
+        toast(`Construction ${i + 1} / ${list.length} : ${st.name}${st.italic ? ' Italic' : ''}…`);
+        await new Promise(r => setTimeout(r, 30));
+        const meta = window.Family.naming(state.p.family || 'Atelier', st.w, st.italic);
+        files.push({ name: meta.postScriptName + '.otf', data: withStyle(st, () => buildOTF(meta)) });
+      }
+      await save(name + '-famille.zip', window.Family.zip(files));
+    } catch (e) { console.error(e); toast('Export de la famille impossible : ' + e.message); }
+    exporting = false;
+  }
+
   /* ---- canevas ---- */
   let selected = null, allGlyphs = false;
   const sheetText = () => window.Glyphs.REPERTOIRE.replace(/(.{13})/gu, '$1\n');
@@ -109,6 +192,7 @@
     return Math.max(40, Math.min(200, Math.floor(Math.min((cw - 110) / w, (chh - 40) / h) * 1000)));
   }
   function draw() {
+    if (panel === 'family') return drawFamily();
     const p = state.p, stage = $('stage'), show = state.show;
     const cw = Math.max(200, stage.clientWidth), chh = Math.max(200, stage.clientHeight);
     shownSize = state.size || fitSize(cw, chh);
@@ -149,10 +233,11 @@
   let queued = false;
   function refresh(rebuild) {
     if (rebuild) { rebuildParams(); cache = new Map(); }
+    famCache = rebuild ? new Map() : famCache;
     persist();
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; draw(); inspector(); syncControls(); });
+    requestAnimationFrame(() => { queued = false; draw(); inspector(); syncControls(); syncFamily(); });
   }
 
   /* ---- panneaux ---- */
@@ -189,7 +274,7 @@
       ['optical', 'Accents', [R('accW', 'Graisse des accents', 65, 100, 1, '%'), R('accGapLC', 'Distance sur minuscules', 30, 100), R('accGapUC', 'Distance sur capitales', 15, 70), R('accFlat', 'Hauteur sur capitales', 55, 100, 1, '%'), R('ced', 'Profondeur de la cédille', 120, 260)]]
     ]]
   };
-  const TITLES = { export: 'Exporter', type: 'Type Design', glyph: 'Glyphe', spacing: 'Espacement', signs: 'Casse et signes', project: 'Projet' };
+  const TITLES = { export: 'Exporter', type: 'Type Design', glyph: 'Glyphe', spacing: 'Espacement', signs: 'Casse et signes', project: 'Projet', family: 'Famille' };
 
   const inputs = [], notes = [];
   let panel = 'type';
@@ -397,7 +482,6 @@
     }
   }
   const slug = () => (state.p.family.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '') || 'Police');
-  const styleName = () => { const w = interp(state.p.stem, 1, 0); return ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black'][Math.max(0, Math.min(8, Math.round(w / 100) - 1))] + (state.p.ital ? ' Italic' : ''); };
   const hex = ch => 'U' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
 
   function textSVG(source) {
@@ -428,7 +512,7 @@
     return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 ${cols * cw} ${rows * ch}" width="${cols * cw / 10}pt" height="${rows * ch / 10}pt"><g id="reperes">${guides}</g><g id="glyphes" fill="#000000">${body}</g></svg>\n`;
   }
 
-  function buildOTF() {
+  function buildOTF(meta) {
     const p = state.p, s = p.upm / 1000, r = v => Math.round(v * s);
     const toPath = contours => {
       const path = new opentype.Path();
@@ -453,7 +537,10 @@
       const g = tweaked(ch, 0); if (!g) continue;
       glyphs.push(G('uni' + hex(ch).slice(1), ch.codePointAt(0), g.adv + p.tracking, toPath(g.contours)));
     }
-    return new opentype.Font({ familyName: p.family || 'Atelier', styleName: styleName(), unitsPerEm: p.upm, ascender: r(p.ascender), descender: -r(p.descender), glyphs }).toArrayBuffer();
+    const font = new opentype.Font(Object.assign({ unitsPerEm: p.upm, ascender: r(p.ascender), descender: -r(p.descender), glyphs }, meta));
+    font.names.preferredFamily = { en: meta.preferredFamily };
+    font.names.preferredSubfamily = { en: meta.preferredSubfamily };
+    return font.toArrayBuffer();
   }
 
   const WORDS = ['Graphical', 'Typographie', 'Hamburgefonts', 'Élégance', 'Bonjour', 'Atelier', 'Cœur à cœur', 'Vague', 'Quartz', 'Manifeste', 'Fjord', 'Éphémère', 'Kiosque', 'Wagon-lit', '« Ça va ? »', 'AVATAR 2027'];
@@ -491,7 +578,9 @@
       toast('Construction de la police…');
       setTimeout(() => {
         if (!window.opentype) return toast('La bibliothèque OTF n’a pas été chargée. Rechargez la page.');
-        try { save(slug() + '-' + styleName().replace(' ', '') + '.otf', buildOTF()); } catch (e) { console.error(e); toast('Export OTF impossible : ' + e.message); }
+        try { const w = Math.max(1, Math.min(9, Math.round(interp(state.p.stem, 1, 0) / 100))) * 100;
+          const meta = window.Family.naming(state.p.family || 'Atelier', w, state.p.ital);
+          save(meta.postScriptName + '.otf', buildOTF(meta)); } catch (e) { console.error(e); toast('Export OTF impossible : ' + e.message); }
       }, 30);
     });
     $('ex-copy').addEventListener('click', async () => {
@@ -513,5 +602,5 @@
     new ResizeObserver(() => refresh(false)).observe($('stage'));
   }
 
-  buildPanels(); buildInspector(); wireToolbar(); syncBar(); refresh(true);
+  buildPanels(); buildFamilyPanel(); buildInspector(); wireToolbar(); syncBar(); refresh(true);
 })();

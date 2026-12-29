@@ -1,6 +1,6 @@
-# Atelier Typo (v1.0.0)
+# Atelier Typo (v1.1.0)
 
-Créateur de typographie en ligne : écrivez un texte, réglez le dessin des lettres avec des curseurs, exportez en SVG (Adobe Illustrator) ou en OTF.
+Créateur de typographie en ligne : écrivez un texte, réglez le dessin des lettres avec des curseurs, exportez en SVG (Adobe Illustrator) ou en OTF, police seule ou famille complète de graisses.
 
 ## Lancer en local
 
@@ -17,6 +17,7 @@ Puis ouvrir http://localhost:8765. Une connexion internet est nécessaire : pape
 | `index.html` | Interface |
 | `app.js` | Contrôles, aperçu, exports |
 | `font.js` | Paramètres et styles |
+| `family.js` | Graisses, noms OpenType, archive ZIP |
 | `glyphs.js` | Squelettes des lettres |
 | `engine.js` | Plume, terminaisons, empattements, contours |
 

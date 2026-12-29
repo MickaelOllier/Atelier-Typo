@@ -1,5 +1,13 @@
 # Journal des mises à jour
 
+## v1.1.0 (29 décembre 2026)
+
+### Ajouté
+- Panneau « Famille » : Thin, ExtraLight, Light, Regular, Medium, SemiBold, Bold, ExtraBold, Black, italiques en option.
+- Graisses dérivées du dessin courant, fût ajustable pour chacune.
+- Aperçu de la famille sur le canevas.
+- Export ZIP des fichiers OTF, avec les noms OpenType qui les regroupent en une famille.
+
 ## v1.0.0 (29 décembre 2026)
 
 Première version.
